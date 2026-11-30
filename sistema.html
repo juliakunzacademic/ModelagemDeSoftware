@@ -790,7 +790,7 @@
       const o=statusOrder;if(!o)return panel('<p>Nenhum pedido por telefone ou e-commerce.</p>');
       const idx=states.indexOf(o.state);
       let next='';
-      if(o.state==='Pendente')next=statusPaying?`<div class="module-form">${mf('status-pay','Forma de pagamento',ms('status-pay',PAY))}</div>${rowActions('<button id="status-pay-cancel" type="button" class="secondary canva-button">Cancelar</button><button id="status-pay-ok" type="button" class="primary canva-button">Confirmar pagamento</button>')}`:`<p>Aguardando confirmação do pagamento.</p><button id="status-pay-start" type="button" class="primary canva-button">Registrar pagamento</button>`;
+      if(o.state==='Pendente')next=statusPaying?`<div class="module-form">${mf('status-pay','Forma de pagamento',ms('status-pay',PAY))}</div>${rowActions('<button id="status-pay-cancel" type="button" class="secondary canva-button">Cancelar</button><button id="status-pay-ok" type="button" class="primary canva-button">Confirmar pagamento</button>')}`:`<p>Aguardando confirmação do pagamento.</p><button id="status-pay-start" type="button" class="primary canva-button">Confirmar pagamento</button>`;
       else if(o.state==='Em processamento')next=`<p>Separar e embalar os produtos.</p><button id="status-ship" type="button" class="primary canva-button">Marcar como enviado</button>`;
       else if(o.state==='Enviado')next=`<p>Aguardando entrega ao cliente.</p><button id="status-deliver" type="button" class="primary canva-button">Confirmar entrega</button>`;
       else next='<p>Compra concluída.</p>';
@@ -798,7 +798,7 @@
         <h2>Pedido ${esc(o.number)}</h2><p>Cliente: ${esc(o.client)} · Canal: ${esc(o.channel)} · Data: ${esc(o.date)} · Total: ${money(o.value)}</p>
         <div class="timeline">${states.map((s,i)=>`<span class="${i===idx?'current':''} ${i<=idx?stateClasses[i]:''}">${s}</span>`).join('')}</div>
         <h3>Próximo passo</h3>${next}
-        <p class="helper">A situação muda só pelos eventos da máquina de estados (RN13): o pagamento confirmado leva a Pago e emite a nota fiscal; Pago passa sozinho a Em processamento; a entrega é confirmada em "Datas de vendas e entregas".</p>
+        <p class="helper">A situação muda só pelos eventos da máquina de estados (RN13): o pagamento confirmado leva a Pago e emite a nota fiscal; Pago passa sozinho a Em processamento; a entrega pode ser confirmada aqui ou em "Datas de vendas e entregas".</p>
         <h3>Histórico</h3>${o.history.map(h=>`<p>${esc(h.when)} — ${esc(h.state)}${h.note?' · '+esc(h.note):''}</p>`).join('')}`)};
     function bindStatus(){
       const sel=$('status-select');if(sel)sel.onchange=()=>{statusOrder=orders.find(x=>x.number===sel.value);statusPaying=false;renderModule()};
@@ -808,7 +808,7 @@
       if($('status-pay-ok'))$('status-pay-ok').onclick=()=>{const f=$('status-pay').value;if(!f){$('status-pay-error').textContent='Selecione a forma de pagamento.';return}
         askStock('Confirmar pagamento?',`Confirmar o pagamento do pedido ${o.number} em ${f}? A nota fiscal será emitida.`,()=>{o.payment=f;setState(o,'Pago',{note:'pagamento em '+f});emitNF(o,nowBR());setState(o,'Em processamento');statusPaying=false;renderModule();showMessage(`Pagamento confirmado. Nota ${o.nf.number} emitida. Pedido em processamento.`)})};
       if($('status-ship'))$('status-ship').onclick=()=>askStock('Marcar como enviado?',`O pedido ${o.number} passará para Enviado.`,()=>{setState(o,'Enviado');renderModule();showMessage('Pedido marcado como enviado.')});
-      if($('status-deliver'))$('status-deliver').onclick=()=>goModule('Datas de vendas e entregas');
+      if($('status-deliver'))$('status-deliver').onclick=()=>goModule('Datas de vendas e entregas');/* substituído na seção de abas */
     }
 
     /* --- T11 Pedido de cliente: RN07 (estoque suficiente) e itens guardados no pedido --- */
@@ -912,7 +912,7 @@
             const low=pdvItems.map(v=>products.find(x=>x.code===v.code)).filter(p=>p.qty<=p.min);refreshCounts();
             const num=saleNumber;saleNumber++;pdvItems=[];paid=false;pdvPayment='';el.dataset.client='';draw();
             $('pdv-error').style.color='#65d998';$('pdv-error').textContent=`Venda #${num} registrada em ${when}. Nota ${o.nf.number} emitida.${offline?' Venda salva no caixa; será sincronizada.':''}${low.length?' Alerta de estoque baixo: '+low.map(p=>p.name).join(', ')+'.':''}`;setTimeout(()=>{if($('pdv-error'))$('pdv-error').style.color=''},6000)})}
-        if(i===7)askStock('Cancelar venda?','Os itens desta venda serão removidos e o estoque não será alterado.',()=>{el.remove();pdvItems=[];paid=false;pdvPayment='';go('Início')})}
+        if(i===7)askStock('Cancelar venda?','Os itens desta venda serão removidos e o estoque não será alterado.',()=>{el.remove();pdvItems=[];paid=false;pdvPayment='';go('Vendas e Pedidos')})}
       el.action=action;draw()};
 
     /* --- T14 Pagamento: 4 formas cadastradas, PIX confirmável, cartão/PIX só online --- */
@@ -1053,6 +1053,94 @@
         const c={name,cpf,rg:'',phone,email,consent:true,password:pass};records.clients.push(c);done(c)}}
     (()=>{const card=document.querySelector('.login-card');if(card){const b=document.createElement('button');b.type='button';b.className='shop-entry';b.id='open-shop';b.textContent='Sou cliente: comprar na loja online';b.onclick=openShop;card.appendChild(b)}})();
 
+    /* ===== Vendas e Pedidos com abas: Caixa (PDV) · Registrar pedido · Situação da compra · Datas de vendas e entregas · Registros =====
+       O menu "Vendas e Pedidos" abre as abas (não mais direto no caixa). O caixa em tela cheia (RNF04) abre pelo botão "Abrir caixa".
+       Na Situação da compra cada pedido tem o botão do próximo evento da máquina de estados (RN13):
+       Pendente → Confirmar pagamento → Pago (emite NF, RN18) → Em processamento → Marcar como enviado → Enviado → Confirmar entrega → Concluído. */
+    modules['Vendas e Pedidos'].splice(0,modules['Vendas e Pedidos'].length,'Caixa (PDV)','Registrar pedido de cliente','Situação da compra','Datas de vendas e entregas','Registros');
+    SALES.push('Caixa (PDV)','Registros');
+    const VP_NEXT={'Pendente':['pay','Confirmar pagamento'],'Em processamento':['ship','Marcar como enviado'],'Enviado':['deliver','Confirmar entrega']};
+    const vpTime=s=>{const m=String(s||'').match(/(\d{2})\/(\d{2})\/(\d{4})\D*(\d{2})?:?(\d{2})?/);return m?new Date(+m[3],m[2]-1,+m[1],+(m[4]||0),+(m[5]||0)).getTime():0};
+    let statusFilter='Todos',registrosBusca='';
+    const prevGoModuleTabs=goModule;
+    goModule=function(name){if(name==='Caixa (PDV)'){if(!can(name))return deny(name);document.querySelectorAll('.pdv,.point-screen,#payment-overlay').forEach(e=>e.remove());currentModule=name;originalGo('Vendas e Pedidos');$('registries').classList.add('hidden');$('module-view').classList.remove('hidden');$('heading-lgpd').classList.add('hidden');$('new-registry').classList.add('hidden');$('date-pill').classList.remove('hidden');$('page-title').textContent='Vendas e Pedidos';$('breadcrumb').innerHTML='Painel / Vendas e Pedidos / <strong>Caixa (PDV)</strong>';renderModule();return}
+      prevGoModuleTabs(name);if(['Situação da compra','Datas de vendas e entregas','Registros','Registrar pedido de cliente'].includes(name)&&$('page-title'))$('page-title').textContent=name};
+    const prevGoTabs=go;
+    go=function(page){if(page==='Registrar venda / PDV'||page==='Nova venda')return goModule('Registrar venda / PDV');if(page==='Vendas e Pedidos'){if(!currentUser)return;return goModule('Caixa (PDV)')}if(page==='Caixa (PDV)'||page==='Registros')return goModule(page);return prevGoTabs(page)};
+    /* abas com nomes curtos */
+    const prevModuleNav=moduleNav;
+    moduleNav=function(){if(!modules['Vendas e Pedidos'].includes(currentModule))return prevModuleNav();const pend=orders.filter(o=>o.state==='Pendente').length,env=orders.filter(o=>o.state==='Enviado').length;
+      const label={'Caixa (PDV)':'Caixa (PDV)','Registrar pedido de cliente':'Registrar pedido de cliente','Situação da compra':'Situação da compra'+(pend?` <span class="vp-count">${pend}</span>`:''),'Datas de vendas e entregas':'Datas de vendas e entregas'+(env?` <span class="vp-count">${env}</span>`:''),'Registros':'Registros'};
+      return `<nav class="module-tabs canva-tabs" aria-label="Telas de Vendas e Pedidos">${modules['Vendas e Pedidos'].map(n=>`<button type="button" class="canva-button ${n===currentModule?'active':''}" data-module="${esc(n)}">${label[n]}</button>`).join('')}</nav>`};
+    /* renderModule só conhece as telas antigas: acrescenta Caixa e Registros */
+    const prevRenderModuleTabs=renderModule;
+    renderModule=function(){if(currentModule==='Caixa (PDV)'||currentModule==='Registros'){$('module-view').innerHTML=moduleNav()+(currentModule==='Caixa (PDV)'?renderCaixa():renderRegistros());$('module-view').className='canva-section';$('module-view').querySelectorAll('[data-module]').forEach(b=>b.onclick=()=>goModule(b.dataset.module));bindModule();icons();return}prevRenderModuleTabs()};
+
+    /* --- Aba Caixa (PDV) --- */
+    function renderCaixa(){const hoje=new Date().toLocaleDateString('pt-BR'),balcao=orders.filter(o=>o.channel==='Balcão'),deHoje=balcao.filter(o=>String(o.date).startsWith(hoje));
+      return `<div class="stats"><div class="stat canva-card"><div class="stat-title">Vendas de balcão hoje</div><div class="stat-value">${deHoje.length}</div></div><div class="stat canva-card"><div class="stat-title">Total vendido hoje no caixa</div><div class="stat-value">${money(deHoje.reduce((a,o)=>a+o.value,0))}</div></div><div class="stat canva-card"><div class="stat-title">Pedidos pendentes de pagamento</div><div class="stat-value">${orders.filter(o=>o.state==='Pendente').length}</div></div><div class="stat canva-card"><div class="stat-title">Pedidos enviados a entregar</div><div class="stat-value">${orders.filter(o=>o.state==='Enviado').length}</div></div></div>
+        ${panel(`<h2>Caixa (PDV)</h2><p>Abra o caixa para registrar uma venda no balcão. A tela do caixa abre em tela cheia, com tema escuro de alto contraste e atalhos de teclado (RNF04). Na venda de balcão o pagamento confirmado leva a situação direto para Concluído.</p>${rowActions('<button id="vp-open-pdv" type="button" class="primary canva-button">Abrir caixa</button>')}`)}
+        <h3>Últimas vendas de balcão</h3>${table(['Venda','Data e hora','Cliente','Pagamento','Valor','Situação'],balcao.slice(0,6).map(o=>`<tr><td>${esc(o.number)}</td><td>${esc(o.date)}</td><td>${esc(o.client)}</td><td>${esc(o.payment||'—')}</td><td>${money(o.value)}</td><td>${badgeState(o.state)}</td></tr>`).join(''))}`}
+
+    /* --- Aba Situação da compra: lista com o botão do próximo passo + detalhe com linha do tempo --- */
+    const prevRenderStatusTabs=renderStatus;
+    renderStatus=function(){const detail=prevRenderStatusTabs(),list=orders.filter(o=>o.channel!=='Balcão');
+      const chips=['Todos',...states].map(s=>{const n=s==='Todos'?list.length:list.filter(o=>o.state===s).length;return `<button type="button" data-status-filter="${s}" class="canva-button ${statusFilter===s?'active':''}">${s} (${n})</button>`}).join('');
+      const shown=list.filter(o=>statusFilter==='Todos'||o.state===statusFilter);
+      const rows=shown.map(o=>{const nx=VP_NEXT[o.state];return `<tr class="${o===statusOrder?'vp-selected':''}"><td>${esc(o.number)}</td><td>${esc(o.client)}</td><td>${esc(o.channel)}</td><td>${esc(o.date)}</td><td>${money(o.value)}</td><td>${badgeState(o.state)}</td><td style="white-space:nowrap">${nx?`<button type="button" class="primary canva-button vp-act" data-act="${nx[0]}" data-order="${esc(o.number)}">${nx[1]}</button> `:''}<button type="button" class="secondary canva-button vp-act" data-act="see" data-order="${esc(o.number)}">Detalhes</button></td></tr>`}).join('');
+      return `<div class="module-note canva-banner">Escolha um pedido e clique no próximo passo. Pendente → <strong>Confirmar pagamento</strong> (escolha a forma; emite a nota fiscal) → Pago → Em processamento → <strong>Marcar como enviado</strong> → Enviado → <strong>Confirmar entrega</strong> → Concluído.</div>
+        <nav class="module-tabs canva-tabs vp-chips" aria-label="Filtrar por situação">${chips}</nav>${table(['Pedido','Cliente','Canal','Data','Total','Situação','Ação'],rows)}<div id="vp-detail">${detail}</div>`};
+    /* pagamento confirmado: baixa no estoque (como na loja online), Pago + NF, depois Em processamento */
+    function vpPayError(o){const bad=(o.items||[]).find(v=>{const p=products.find(x=>x.code===v.code);return p&&v.qty>p.qty});return bad?`Estoque insuficiente para ${bad.name} (RN07). O pedido continua Pendente.`:''}
+    function vpPay(o,f){(o.items||[]).forEach(v=>{const p=products.find(x=>x.code===v.code);if(!p)return;p.qty-=v.qty;if(p.qty<=p.min&&!p.since)p.since='Hoje';movement(p,'Saída','Venda',-v.qty)});
+      o.payment=f;setState(o,'Pago',{note:'pagamento em '+f});emitNF(o,nowBR());setState(o,'Em processamento',{note:'separar e embalar os produtos'});try{refreshCounts()}catch(_){}}
+    function vpShip(o){setState(o,'Enviado',{note:'pedido despachado'})}
+    function vpDeliver(o){const now=nowBR();o.delivered=now;setState(o,'Concluído',{note:'entrega confirmada'});return now}
+    const prevBindStatusTabs=bindStatus;
+    bindStatus=function(){prevBindStatusTabs();const mv=$('module-view');
+      mv.querySelectorAll('[data-status-filter]').forEach(b=>b.onclick=()=>{statusFilter=b.dataset.statusFilter;renderModule()});
+      mv.querySelectorAll('.vp-act').forEach(b=>b.onclick=()=>{const o=orders.find(x=>x.number===b.dataset.order);if(!o)return;statusOrder=o;
+        if(b.dataset.act==='pay'){statusPaying=true;renderModule();setTimeout(()=>{const s=$('status-pay');if(s){s.scrollIntoView({behavior:'smooth',block:'center'});s.focus()}},50);return}
+        if(b.dataset.act==='ship'){askStock('Marcar como enviado?',`O pedido ${o.number} passará de Em processamento para Enviado.`,()=>{vpShip(o);renderModule();showMessage(`Pedido ${o.number} marcado como enviado.`)});return}
+        if(b.dataset.act==='deliver'){askStock('Confirmar entrega?',`Data e hora da entrega: ${nowBR()}. Registrada automaticamente pelo sistema (RN15).`,()=>{const w=vpDeliver(o);renderModule();showMessage(`Entrega do pedido ${o.number} confirmada em ${w}. Situação: Concluído.`)});return}
+        statusPaying=false;renderModule();setTimeout(()=>{const d=$('vp-detail');if(d)d.scrollIntoView({behavior:'smooth',block:'start'})},50)});
+      /* botões do detalhe */
+      const o=statusOrder;if(!o)return;
+      if($('status-pay-ok'))$('status-pay-ok').onclick=()=>{const f=$('status-pay').value;if(!f){$('status-pay-error').textContent='Selecione a forma de pagamento.';return}
+        const er=vpPayError(o);if(er){$('status-pay-error').textContent=er;return}
+        askStock('Confirmar pagamento?',`Confirmar o pagamento do pedido ${o.number} em ${f}? A nota fiscal será emitida (RN18) e os produtos saem do estoque.`,()=>{vpPay(o,f);statusPaying=false;renderModule();showMessage(`Pagamento confirmado em ${f}. Nota ${o.nf.number} emitida. Pedido ${o.number} em processamento.`)})};
+      if($('status-ship'))$('status-ship').onclick=()=>askStock('Marcar como enviado?',`O pedido ${o.number} passará para Enviado.`,()=>{vpShip(o);renderModule();showMessage(`Pedido ${o.number} marcado como enviado.`)});
+      if($('status-deliver'))$('status-deliver').onclick=()=>askStock('Confirmar entrega?',`Data e hora da entrega: ${nowBR()}. Registrada automaticamente pelo sistema (RN15).`,()=>{const w=vpDeliver(o);renderModule();showMessage(`Entrega do pedido ${o.number} confirmada em ${w}. Situação: Concluído.`)});
+    };
+
+    /* --- Aba Datas de vendas e entregas --- */
+    renderDeliveries=function(){const aEntregar=orders.filter(o=>o.state==='Enviado');
+      return `<h3>Entregas a confirmar</h3>${table(['Pedido','Cliente','Canal','Data e hora da venda','Situação','Ação'],aEntregar.map(o=>`<tr><td>${esc(o.number)}</td><td>${esc(o.client)}</td><td>${esc(o.channel)}</td><td>${esc(o.date)}</td><td>${badgeState(o.state)}</td><td><button type="button" data-deliver="${esc(o.number)}" class="primary canva-button">Confirmar entrega</button></td></tr>`).join('')||'<tr><td colspan="6" class="empty-state">Nenhum pedido com situação Enviado.</td></tr>')}
+        <div class="module-note canva-banner">A data e hora da venda e da entrega são gravadas automaticamente pelo sistema e não podem ser editadas (RN15).</div>
+        <h3>Todas as vendas e entregas</h3>${table(['Pedido','Cliente','Canal','Data e hora da venda','Data e hora da entrega','Situação'],orders.map(o=>`<tr><td>${esc(o.number)}</td><td>${esc(o.client)}</td><td>${esc(o.channel)}</td><td>${esc(o.date)}</td><td>${o.delivered?esc(o.delivered):'—'}</td><td>${badgeState(o.state)}</td></tr>`).join(''))}`};
+    bindDeliveries=function(){$('module-view').querySelectorAll('[data-deliver]').forEach(b=>b.onclick=()=>{const o=orders.find(x=>x.number===b.dataset.deliver);if(!o)return;
+      askStock('Confirmar entrega?',`Data e hora da entrega: ${nowBR()}. Registrada automaticamente pelo sistema (RN15).`,()=>{const w=vpDeliver(o);renderModule();showMessage(`Entrega do pedido ${o.number} confirmada em ${w}. Veja na aba Registros.`)})})};
+
+    /* --- Aba Registros: histórico de todas as mudanças de situação (não pode ser excluído, RN12) --- */
+    function renderRegistros(){const all=[];orders.forEach(o=>(o.history||[]).forEach((h,i)=>all.push({o,h,i})));
+      all.sort((a,b)=>vpTime(b.h.when)-vpTime(a.h.when)||b.i-a.i);
+      const q=registrosBusca.trim().toLowerCase(),rows=all.filter(r=>!q||(r.o.number+' '+r.o.client+' '+r.h.state).toLowerCase().includes(q));
+      return `<div class="module-note canva-banner">Registros do histórico não podem ser alterados nem excluídos. Cada linha é um evento da máquina de estados da compra.</div>${panel(`<div class="module-form">${mf('reg-busca','Buscar por pedido, cliente ou situação',`<input id="reg-busca" class="text-input canva-input" value="${esc(registrosBusca)}" placeholder="Ex.: #1048 ou Mariana">`)}</div>`)}
+        ${table(['Data e hora','Pedido','Cliente','Canal','Situação registrada','Observação'],rows.map(r=>`<tr><td>${esc(r.h.when)}</td><td>${esc(r.o.number)}</td><td>${esc(r.o.client)}</td><td>${esc(r.o.channel)}</td><td>${badgeState(r.h.state)}</td><td>${esc([r.h.note||(r.h.state==='Pendente'?'pedido registrado':''),r.h.state==='Pago'&&r.o.nf?'NF '+r.o.nf.number:''].filter(Boolean).join(' · '))}</td></tr>`).join(''))}`}
+    const prevBindModuleTabs=bindModule;
+    bindModule=function(){prevBindModuleTabs();
+      if(currentModule==='Caixa (PDV)'&&$('vp-open-pdv'))$('vp-open-pdv').onclick=()=>goModule('Registrar venda / PDV');
+      if(currentModule==='Registros'&&$('reg-busca'))$('reg-busca').oninput=e=>{registrosBusca=e.target.value;const pos=e.target.selectionStart;renderModule();const i=$('reg-busca');i.focus();i.setSelectionRange(pos,pos)}};
+
+    /* --- Caixa em tela cheia: botão para voltar às abas --- */
+    const prevRenderPDVTabs=renderPDV;
+    renderPDV=function(){prevRenderPDVTabs();const el=$('pdv-screen');if(!el)return;
+      const add=()=>{const h=el.querySelector('header');if(h&&!h.querySelector('#pdv-back-tabs')){const b=document.createElement('button');b.id='pdv-back-tabs';b.type='button';b.className='canva-button';b.textContent='← Voltar a Vendas e Pedidos';b.style.cssText='min-height:40px;padding:6px 14px;font-size:14px';b.onclick=()=>{if(pdvItems.length)return askStock('Sair do caixa?','A venda em andamento será descartada e o estoque não será alterado.',()=>{pdvItems=[];paid=false;pdvPayment='';goModule('Caixa (PDV)')});goModule('Caixa (PDV)')};h.prepend(b)}};
+      add();new MutationObserver(add).observe(el,{childList:true})};
+    (()=>{const st=document.createElement('style');st.textContent=`.vp-count{display:inline-block;min-width:20px;padding:1px 6px;margin-left:4px;border-radius:10px;background:var(--rosa,#c594aa);color:#fff;font-size:11px;line-height:18px}
+      .vp-chips button{padding:8px 12px;font-size:13px}.vp-selected td{background:#e3f6f4!important}.stock-table td .vp-act{padding:7px 11px;font-size:13px;min-height:0}
+      #vp-detail{margin-top:22px}`;document.head.appendChild(st)})();
+
     /* ===== Integração com a loja online (loja-online-cajuma.html) =====
        Os dois protótipos usam o mesmo armazenamento do navegador (localStorage, chave "cajuma.dados.v1").
        Produtos, estoque, clientes, pedidos e movimentações ficam salvos ali: o que muda aqui aparece na loja e vice-versa. */
@@ -1082,7 +1170,7 @@
       const busy=document.querySelector('.pdv,#payment-overlay,.point-screen,#shop');
       if(!busy&&currentUser){
         if(!$('stock-view').classList.contains('hidden')&&['Buscar produto','Movimentações de estoque','Alertas de estoque baixo'].includes(stockPage))renderStock(stockPage);
-        else if(!$('module-view').classList.contains('hidden')&&['Situação da compra','Datas de vendas e entregas','Histórico de pedidos','Emitir nota fiscal','Relatórios financeiros'].includes(currentModule))renderModule();
+        else if(!$('module-view').classList.contains('hidden')&&['Caixa (PDV)','Situação da compra','Datas de vendas e entregas','Registros','Histórico de pedidos','Emitir nota fiscal','Relatórios financeiros'].includes(currentModule))renderModule();
       }
       if(d.by==='loja')syncToast(fresh.length?`Novo pedido da loja online: ${fresh.map(o=>o.number+' · '+o.client).join(', ')}`:'Dados atualizados pela loja online.')});
     /* a loja online é um site separado: sem link para ela no sistema interno */
