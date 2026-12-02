@@ -1338,6 +1338,34 @@
         const d=document.createElement('button');d.type='button';d.className='text-link canva-button del-link';d.dataset.del=i;d.textContent='Excluir';d.onclick=()=>askDelete(i);b.after(d)})};
     document.addEventListener('keydown',e=>{const m=$('delete-modal');if(e.key==='Escape'&&m&&!m.classList.contains('hidden'))m.classList.add('hidden')});
 
+    /* ===== CRUD de Fornecedores (RF16): Ver · Editar · Excluir =====
+       Cadastrar, buscar e editar já existiam. Aqui: "Ver" abre só leitura, "Editar" abre o formulário
+       e "Excluir" aparece somente para o perfil Gerente (bloqueado se houver pedido ao fornecedor em aberto). */
+    function supplierReadOnly(){const d=$('supplier-drawer');if(!d)return;d.querySelectorAll('input').forEach(i=>i.readOnly=true);['supplier-save','catalog-add'].forEach(id=>{const b=$(id);if(b)b.remove()});const h=d.querySelector('.drawer-head h2');if(h&&!/^Ver /.test(h.textContent))h.textContent='Ver fornecedor';const c=$('supplier-cancel');if(c)c.textContent='Fechar'}
+    function viewSupplier(i){openSupplier(i);supplierReadOnly();const d=$('supplier-drawer');if(d)new MutationObserver((_,o)=>{if(!document.body.contains(d))return o.disconnect();o.disconnect();supplierReadOnly();o.observe(d,{childList:true})}).observe(d,{childList:true})}
+    function editSupplier(i){openSupplier(i);const h=document.querySelector('#supplier-drawer .drawer-head h2');if(h)h.textContent='Editar fornecedor'}
+    function askDeleteSupplier(i){const s=suppliers[i];if(!s)return;
+      if(!canDeleteEmployee())return showError('Acesso negado: somente o perfil "Gerente" pode excluir fornecedores.');
+      const abertos=purchaseOrders.filter(o=>o.supplier===s.name&&o.state!=='Recebido');
+      if(abertos.length)return showError(`Não é possível excluir ${s.name}: há pedido(s) ao fornecedor em aberto (${abertos.map(o=>o.number).join(', ')}). Registre o recebimento antes.`);
+      let m=$('delete-modal');if(!m){m=document.createElement('div');m.id='delete-modal';m.className='modal-backdrop hidden';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','delete-title');document.body.appendChild(m)}
+      m.innerHTML=`<div class="modal canva-panel"><span class="stat-icon rose"><i data-lucide="trash-2" class="icon"></i></span>
+        <h2 id="delete-title">Excluir fornecedor?</h2>
+        <p><strong>${esc(s.name)}</strong> · CNPJ ${s.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')}</p>
+        <p class="del-note">O fornecedor deixa de aparecer na lista e em novos pedidos. Pedidos já recebidos continuam no histórico com a razão social.</p>
+        <div class="modal-actions"><button id="delete-cancel" class="secondary canva-button" type="button">Cancelar</button><button id="delete-confirm" class="primary danger-button canva-button" type="button">Excluir fornecedor</button></div></div>`;
+      m.classList.remove('hidden');icons();$('delete-cancel').focus();
+      const close=()=>m.classList.add('hidden');$('delete-cancel').onclick=close;m.onclick=e=>{if(e.target===m)close()};
+      $('delete-confirm').onclick=()=>{const k=suppliers.indexOf(s);if(k>=0)suppliers.splice(k,1);close();drawSuppliers();showMessage(`Fornecedor ${s.name} excluído pelo Gerente ${currentUser.name}.`)}}
+    const prevDrawSuppliersDel=drawSuppliers;
+    drawSuppliers=function(){prevDrawSuppliersDel();const t=$('supplier-table');if(!t)return;
+      t.querySelectorAll('[data-supplier]').forEach(b=>{const i=Number(b.dataset.supplier),box=document.createElement('div');box.className='row-actions';
+        box.innerHTML=`<button type="button" class="text-link canva-button" data-sv="${i}">Ver</button><button type="button" class="text-link canva-button" data-se="${i}">Editar</button>${canDeleteEmployee()?`<button type="button" class="text-link canva-button del-link" data-sd="${i}">Excluir</button>`:''}`;
+        b.replaceWith(box)});
+      t.querySelectorAll('[data-sv]').forEach(b=>b.onclick=()=>viewSupplier(Number(b.dataset.sv)));
+      t.querySelectorAll('[data-se]').forEach(b=>b.onclick=()=>editSupplier(Number(b.dataset.se)));
+      t.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>askDeleteSupplier(Number(b.dataset.sd)))};
+
     refreshCounts();icons();
   </script>
  </body>
