@@ -1303,6 +1303,41 @@
       const form=$('new-product-form'),orig=form.onsubmit;form.onsubmit=e=>{const u=inp.value.trim();if(u&&!/^https?:\/\/\S+$/.test(u)){e.preventDefault();$('np-img-error').textContent='Informe um endereço que comece com http:// ou https://';return}
         const n=products.length;orig.call(form,e);if(products.length>n){if(u)products[products.length-1].img=u;prev.hidden=true;syncSave();refreshCounts()}}})();
 
+    /* ===== CRUD de Clientes (RF01) e Funcionários (RF02): Excluir =====
+       Cadastrar, Ver, Editar e Buscar já existiam; aqui entra a exclusão.
+       Cliente: qualquer perfil com acesso a Clientes; bloqueado se houver pedido em aberto.
+       Funcionário: somente o perfil Gerente pode excluir (e não pode excluir a própria conta). */
+    (()=>{const st=document.createElement('style');st.textContent=`.row-actions .del-link{color:#b23a48}.danger-button{background:#b23a48!important;border-color:#b23a48!important;color:#fff!important}
+      #delete-modal .modal p{margin:8px 0 0;color:#4c5d62;line-height:1.45}#delete-modal .del-note{font-size:13px;color:#7a8a8f}`;document.head.appendChild(st)})();
+    const OPEN_STATES=['Pendente','Pago','Em processamento','Enviado'];
+    const canDeleteEmployee=()=>!!currentUser&&currentUser.job==='Gerente';
+    function askDelete(index){
+      const emp=registryKind==='employees',list=records[registryKind],r=list[index];if(!r)return;
+      if(emp&&!canDeleteEmployee())return showError('Acesso negado: somente o perfil "Gerente" pode excluir funcionários.');
+      if(emp&&currentUser&&r.login===currentUser.login)return showError('Você não pode excluir a sua própria conta de acesso.');
+      if(!emp){const abertos=orders.filter(o=>o.client===r.name&&OPEN_STATES.includes(o.state));
+        if(abertos.length)return showError(`Não é possível excluir ${r.name}: há pedido(s) em aberto (${abertos.map(o=>o.number+' · '+o.state).join(', ')}). Conclua os pedidos antes.`)}
+      let m=$('delete-modal');if(!m){m=document.createElement('div');m.id='delete-modal';m.className='modal-backdrop hidden';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','delete-title');document.body.appendChild(m)}
+      const tipo=emp?'funcionário':'cliente';
+      m.innerHTML=`<div class="modal canva-panel"><span class="stat-icon rose"><i data-lucide="trash-2" class="icon"></i></span>
+        <h2 id="delete-title">Excluir ${tipo}?</h2>
+        <p><strong>${esc(r.name)}</strong> · CPF ${maskedCpf(r.cpf)}${emp?` · ${esc(r.job)} · crachá ${esc(r.badge)}`:` · ${esc(r.email)}`}</p>
+        <p class="del-note">${emp?'O login e o crachá deste funcionário deixam de funcionar. Os registros de ponto e movimentações já feitos continuam no histórico.':'O cadastro e a conta da loja online são removidos. Pedidos concluídos continuam no histórico com o nome do cliente.'}</p>
+        <div class="modal-actions"><button id="delete-cancel" class="secondary canva-button" type="button">Cancelar</button><button id="delete-confirm" class="primary danger-button canva-button" type="button">Excluir ${tipo}</button></div></div>`;
+      m.classList.remove('hidden');icons();$('delete-cancel').focus();
+      const close=()=>m.classList.add('hidden');
+      $('delete-cancel').onclick=close;m.onclick=e=>{if(e.target===m)close()};
+      $('delete-confirm').onclick=()=>{const i=list.indexOf(r);if(i>=0)list.splice(i,1);close();closeDrawer();renderRegistry();try{syncSave()}catch(_){}
+        showMessage(`${emp?'Funcionário':'Cliente'} ${r.name} excluído${emp?' pelo Gerente '+currentUser.name:''}.`)}}
+    const prevRenderRegistryDel=renderRegistry;
+    renderRegistry=function(){prevRenderRegistryDel();
+      const emp=registryKind==='employees',podeExcluir=!emp||canDeleteEmployee();
+      if(!podeExcluir)return;
+      document.querySelectorAll('#registry-rows [data-edit]').forEach(b=>{const i=Number(b.dataset.edit),r=records[registryKind][i];
+        if(emp&&currentUser&&r&&r.login===currentUser.login)return;
+        const d=document.createElement('button');d.type='button';d.className='text-link canva-button del-link';d.dataset.del=i;d.textContent='Excluir';d.onclick=()=>askDelete(i);b.after(d)})};
+    document.addEventListener('keydown',e=>{const m=$('delete-modal');if(e.key==='Escape'&&m&&!m.classList.contains('hidden'))m.classList.add('hidden')});
+
     refreshCounts();icons();
   </script>
  </body>
