@@ -1366,6 +1366,58 @@
       t.querySelectorAll('[data-se]').forEach(b=>b.onclick=()=>editSupplier(Number(b.dataset.se)));
       t.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>askDeleteSupplier(Number(b.dataset.sd)))};
 
+    /* ===== CRUD de Produtos (RN03): Ver · Editar · Excluir em Estoque > Buscar produto =====
+       Cadastrar continua em Registrar entrada. Ver: todos os perfis com acesso à busca.
+       Editar: quem cuida do estoque (Gerente e Estoquista); o código não muda e a quantidade só muda
+       por entrada/saída (RF03, RF07, RF08). Excluir: só o Gerente, e só com estoque zerado e sem pedido em aberto. */
+    const canEditProduct=()=>can('Registrar entrada');
+    (()=>{const st=document.createElement('style');st.textContent='#product-modal .modal{max-height:calc(100vh - 40px);overflow-y:auto;max-width:640px}#product-modal textarea{min-height:64px}';document.head.appendChild(st)})();
+    const CATS=['Papelaria','Escrita','Papéis','Artesanato','Organização','Escritório'];
+    function productForm(p,view){let m=$('product-modal');if(!m){m=document.createElement('div');m.id='product-modal';m.className='modal-backdrop hidden';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','product-title');document.body.appendChild(m)}
+      const ro=view?'readonly':'',dis=view?'disabled':'';const fld=(id,label,inner,wide='')=>`<div class="field ${wide}"><label for="pe-${id}">${label}</label>${inner}<p id="pe-${id}-error" class="field-error"></p></div>`;
+      m.innerHTML=`<div class="modal stock-modal canva-panel"><h2 id="product-title">${view?'Ver':'Editar'} produto</h2>
+        <div style="display:flex;gap:14px;align-items:center;margin:6px 0 14px">${thumbHtml(p)}<div><strong>${esc(p.code)}</strong> · ${esc(p.name)}<div class="product-sub">Em estoque: ${p.qty} un. · mínimo ${p.min} un.</div></div></div>
+        <form id="product-edit-form" novalidate><div class="form-grid">
+        ${fld('code','Código (não pode ser alterado)',`<input id="pe-code" class="text-input canva-input" value="${esc(p.code)}" readonly>`)}
+        ${fld('name','Nome',`<input id="pe-name" class="text-input canva-input" value="${esc(p.name)}" ${ro}>`)}
+        ${fld('description','Descrição',`<textarea id="pe-description" class="text-input canva-input" ${ro}>${esc(p.description||'')}</textarea>`,'wide')}
+        ${fld('category','Categoria',`<select id="pe-category" class="text-input canva-dropdown" ${dis}>${CATS.map(c=>`<option ${c===p.category?'selected':''}>${c}</option>`).join('')}</select>`)}
+        ${fld('brand','Marca',`<input id="pe-brand" class="text-input canva-input" value="${esc(p.brand)}" ${ro}>`)}
+        ${fld('price','Preço de venda (R$)',`<input id="pe-price" class="text-input canva-input" inputmode="decimal" value="${Number(p.price).toFixed(2).replace('.',',')}" ${ro}>`)}
+        ${fld('min','Estoque mínimo',`<input id="pe-min" class="text-input canva-input" type="number" min="0" value="${p.min}" ${ro}>`)}
+        ${fld('qty','Quantidade em estoque',`<input id="pe-qty" class="text-input canva-input" value="${p.qty}" readonly>`)}
+        ${fld('img','URL da foto (opcional)',`<input id="pe-img" class="text-input canva-input" type="url" value="${esc(p.img||'')}" ${ro}>`,'wide')}
+        </div>${view?'':'<p class="product-sub">A quantidade só muda por Registrar entrada ou Registrar saída.</p>'}
+        <div class="modal-actions"><button id="pe-cancel" type="button" class="secondary canva-button">${view?'Fechar':'Cancelar'}</button>${view?'':'<button type="submit" class="primary canva-button">Salvar alterações</button>'}</div></form></div>`;
+      m.classList.remove('hidden');const close=()=>m.classList.add('hidden');$('pe-cancel').onclick=close;m.onclick=e=>{if(e.target===m)close()};
+      $('product-edit-form').onsubmit=e=>{e.preventDefault();if(view)return;let ok=true;const err=(id,msg)=>{$(`pe-${id}-error`).textContent=msg;ok=false};
+        m.querySelectorAll('.field-error').forEach(x=>x.textContent='');
+        const name=$('pe-name').value.trim(),brand=$('pe-brand').value.trim(),price=Number($('pe-price').value.replace(/\./g,'').replace(',','.')),minS=$('pe-min').value,min=Number(minS),img=$('pe-img').value.trim();
+        if(!name)err('name','Informe o nome.');if(!brand)err('brand','Informe a marca.');if(!(price>0))err('price','Informe um preço válido.');if(minS===''||!Number.isInteger(min)||min<0)err('min','Informe um estoque mínimo válido.');
+        if(img&&!/^https?:\/\/\S+$/.test(img))err('img','Informe um endereço que comece com http:// ou https://');if(!ok)return;
+        Object.assign(p,{name,brand,price,min,category:$('pe-category').value,description:$('pe-description').value.trim()});if(img)p.img=img;else delete p.img;
+        if(p.qty<=p.min){if(!p.since)p.since='Hoje'}else p.since='';
+        close();renderSearch();refreshCounts();try{syncSave()}catch(_){}showMessage(`Produto ${p.code} atualizado. A loja online já mostra os novos dados.`)};
+      icons();(view?$('pe-cancel'):$('pe-name')).focus()}
+    function askDeleteProduct(p){if(!canDeleteEmployee())return showError('Acesso negado: somente o perfil "Gerente" pode excluir produtos.');
+      if(p.qty>0)return showError(`Não é possível excluir ${p.code} · ${p.name}: ainda há ${p.qty} un. em estoque. Registre a saída antes.`);
+      const abertos=orders.filter(o=>OPEN_STATES.includes(o.state)&&(o.items||[]).some(v=>v.code===p.code));
+      if(abertos.length)return showError(`Não é possível excluir ${p.code} · ${p.name}: está em pedido(s) em aberto (${abertos.map(o=>o.number).join(', ')}).`);
+      let m=$('delete-modal');if(!m){m=document.createElement('div');m.id='delete-modal';m.className='modal-backdrop hidden';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','delete-title');document.body.appendChild(m)}
+      m.innerHTML=`<div class="modal canva-panel"><span class="stat-icon rose"><i data-lucide="trash-2" class="icon"></i></span><h2 id="delete-title">Excluir produto?</h2>
+        <p><strong>${esc(p.code)} · ${esc(p.name)}</strong> · ${esc(p.brand)} · ${money(p.price)}</p>
+        <p class="del-note">O produto sai do catálogo do sistema e da loja online. Vendas e movimentações antigas continuam no histórico com o código e o nome.</p>
+        <div class="modal-actions"><button id="delete-cancel" class="secondary canva-button" type="button">Cancelar</button><button id="delete-confirm" class="primary danger-button canva-button" type="button">Excluir produto</button></div></div>`;
+      m.classList.remove('hidden');icons();$('delete-cancel').focus();const close=()=>m.classList.add('hidden');$('delete-cancel').onclick=close;m.onclick=e=>{if(e.target===m)close()};
+      $('delete-confirm').onclick=()=>{const k=products.indexOf(p);if(k>=0)products.splice(k,1);close();renderSearch();refreshCounts();try{syncSave()}catch(_){}showMessage(`Produto ${p.code} · ${p.name} excluído pelo Gerente ${currentUser.name}.`)}}
+    const prevRenderSearchCrud=renderSearch;
+    renderSearch=function(){prevRenderSearchCrud();const box=$('stock-results');if(!box)return;const tb=box.querySelector('table');if(!tb)return;
+      const hr=tb.querySelector('thead tr');if(hr){const th=document.createElement('th');th.textContent='Ações';hr.appendChild(th)}
+      tb.querySelectorAll('tbody tr').forEach(tr=>{const code=(tr.children[1]||{}).textContent,p=products.find(x=>x.code===code);if(!p)return;const td=document.createElement('td');
+        td.innerHTML=`<div class="row-actions"><button type="button" class="text-link canva-button" data-pv>Ver</button>${canEditProduct()?'<button type="button" class="text-link canva-button" data-pe>Editar</button>':''}${canDeleteEmployee()?'<button type="button" class="text-link canva-button del-link" data-pd>Excluir</button>':''}</div>`;
+        td.querySelector('[data-pv]').onclick=()=>productForm(p,true);const e=td.querySelector('[data-pe]');if(e)e.onclick=()=>productForm(p,false);const d=td.querySelector('[data-pd]');if(d)d.onclick=()=>askDeleteProduct(p);tr.appendChild(td)})};
+    document.addEventListener('keydown',e=>{const m=$('product-modal');if(e.key==='Escape'&&m)m.classList.add('hidden')});
+
     refreshCounts();icons();
   </script>
  </body>
